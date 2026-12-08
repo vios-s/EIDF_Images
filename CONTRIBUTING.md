@@ -1,10 +1,9 @@
-# Using and extending these templates
+# Building on and extending these images
 
-This is for colleagues who want to go beyond "just deploy the template" —
-building your own image on top of the shared base, editing the Jobs, or
-adding a new folder for a different tool/stack entirely. If you just want to
-get a pod running, see the root [README.md](README.md) and the folder's own
-README — this doc is about the *next* step.
+This is for colleagues who want to build their own image on top of the
+shared base, or add a new folder for a different tool/stack. Job yaml is not
+here any more: it comes from the `eidf-job` skill in
+[vios-s/Vios-Research-Skills](https://github.com/vios-s/Vios-Research-Skills/tree/main/skills/eidf-job).
 
 ## How the repo is put together
 
@@ -12,9 +11,9 @@ One entrypoint, [`build.sh`](build.sh), lives at the **repo root** and
 handles every image — there's no per-folder `build.sh`/`quickstart.sh` to
 avoid duplicating the same script three times. Run with no arguments it's a
 full interactive wizard (pick a target, pick a mode, answer a few questions,
-confirm) that builds **locally** and writes `job.<you>.<project>.yaml`; run with a
-target argument it's non-interactive for scripting. Either way it never runs
-`docker push` or `kubectl` for you — it only ever prints those commands. It
+confirm) that builds **locally**; run with a target argument it's
+non-interactive for scripting. Either way it never runs `docker push` for
+you — it only ever prints the command. It
 works off a small `image.conf` descriptor in each folder, so adding a new
 image doesn't mean editing `build.sh` itself — see "Adding a new folder"
 below.
@@ -30,10 +29,7 @@ build.sh                  # the one entrypoint, at the repo root
   Dockerfile               # personal image — FROM the base + your user
   Dockerfile.template      # colleague template — FROM the base + your user
   image.conf               # descriptor read by the root build.sh (image name,
-                            # base/template flags, job modes it can generate)
-  job.template.yaml        # copy, fill in <PLACEHOLDER>s
-  job.interactive.yaml     # (some folders) keep-alive debug pod template
-  job.<you>.<project>.yaml           # your generated instance — gitignored, not shared
+                            # base/template flags)
   README.md
 ```
 
@@ -99,8 +95,8 @@ docker build --build-arg USERNAME=<you> --build-arg USER_ID=<uid> --build-arg GR
 docker push registry.eidf.ac.uk/eidf105/<your-image-name>:<you>
 ```
 
-Then copy `job.template.yaml`, point `image:` at your new tag, and deploy as
-usual.
+Then ask the `eidf-job` skill for a job using that image (or set `image:` in
+your existing job yaml).
 
 ### Why the user-creation script looks like this
 
@@ -124,32 +120,8 @@ If you're writing a Dockerfile from scratch for a new base image, keep this
 exact block — don't go back to a plain `groupadd && useradd`, you may not hit
 these on your first build but a colleague on a different day very well might.
 
-## Editing the Job/Service YAML
+## Running project code from the NFS
 
-- **Resources / GPU type**: edit `resources.requests`/`limits` and
-  `nodeSelector.nvidia.com/gpu.product` directly. See the `# Pick a GPU type`
-  comment in each template for the current options.
-- **A different research project**: re-run the wizard and answer the
-  "Research project" question differently, or `sed`-replace the `project`
-  label in your copied file. It is the strand of work the job is for
-  (`mri_recon`), not the group code — see kubmonitor's `docs/LABELS.md`.
-  Each answer gets its own `job.<you>.<project>.yaml`, so running two
-  projects side by side does not overwrite one file.
-- **A different namespace or ECIR project**: the `build.sh` wizard asks for
-  both interactively; by hand, it's `sed`-replacing `eidf105ns` (Kueue queue
-  name) and `registry.eidf.ac.uk/eidf105/` in your copied file. Also check whether
-  the new namespace has its own read-only ECIR pull secret already
-  provisioned, or whether you need to request one (see the README's
-  "One-time registry setup").
-- **`/data/users/<you>/` might not be your actual folder.** This NFS share
-  was populated over years with a mix of conventions — some folders are the
-  Unix username, some are a first name, inconsistently. Before pointing
-  `HF_HOME`/`TORCH_HOME`/anything else at it, `ls /data/users/` from an
-  interactive pod and confirm you can actually write there
-  (`touch /data/users/<name>/.write-test`). Writing to the wrong folder
-  doesn't loudly fail — the directory might just belong to someone else and
-  silently reject the write, or belong to `nobody` and let it through into a
-  folder nobody's job ever reads from again.
 - **A batch command that reads project code from the NFS**: the Dockerfiles'
   `WORKDIR` is your `$HOME`, not a path on the NFS mount, and none of them
   `COPY` any project script into the image. If your `args:` command runs a
@@ -176,7 +148,7 @@ ECIR registry project [eidf105]: <your-dockerhub-username>
 It builds and tags exactly the same way, then prints `docker login docker.io`
 + `docker push docker.io/<you>/cuda-eidf:latest` instead.
 
-One catch: every job template's `imagePullSecrets: [eidf105-ecir-read-robot]`
+One catch: the job templates' `imagePullSecrets: [eidf105-ecir-read-robot]`
 is an ECIR-only credential — Kubernetes just ignores it for a registry it
 doesn't match, so it's harmless to leave in, but it also means it does
 **nothing** for a Docker Hub pull. That's fine if your Docker Hub repo is
@@ -222,38 +194,8 @@ committed yaml.** Anyone who can pull the image or read the repo gets it, and
 Docker layers keep old values around even after you "remove" them in a later
 layer.
 
-The pattern used throughout this repo: keep secrets in a local `.env` file
-(copy `.env.example` at the repo root — never commit the real one, it's
-already gitignored, and it doesn't need to live inside this repo at all).
-Convert it to a Kubernetes Secret with kubectl's built-in
-`--from-env-file`, and reference the whole thing generically with
-`envFrom: secretRef` in the Job — no per-variable wiring needed, so whatever
-your `.env` contains (`HUGGINGFACE_TOKEN`, `WANDB_API_KEY`, anything) just
-shows up as container env vars without any repo changes.
-
-The job template has a `# <SECRET_ENV_HOOK>` marker line (at the container
-level, alongside `env:`/`command:`), and `image.conf` sets
-`SUPPORTS_ENV_SECRETS=yes` + `SECRET_DEFAULT_NAME` (a suggested Secret name)
-for targets that should offer this. When the wizard runs and you opt in, it:
-
-1. Asks for the **path to your `.env` file** and a **Kubernetes Secret name**
-   to create it as — metadata only, it never opens or reads the file.
-2. Substitutes a real `envFrom: [{ secretRef: { name: ... } }]` block into
-   your generated `job.<you>.<project>.yaml`, replacing the marker line.
-3. Prints a reminder, at the end, to actually create that Secret yourself:
-   `kubectl create secret generic <name> --from-env-file=<path>`.
-
-At no point does `build.sh` read, see, or store your `.env` file's actual
-contents — that command is run directly by you, once, and the Secret lives
-only in the cluster from then on. If you decline the prompt (or run
-non-interactively, which skips job generation entirely), the marker line is
-just deleted and the job yaml has no secret wiring at all.
-
-Adding this to a new target is two changes: put `# <SECRET_ENV_HOOK>` at the
-container level (not inside `env:`) in your `job.template.yaml`, and set
-`SUPPORTS_ENV_SECRETS=yes` + `SECRET_DEFAULT_NAME` in `image.conf`. Leave
-`SUPPORTS_ENV_SECRETS` unset (or `no`) if the target never needs secrets —
-`build.sh` just skips the question.
+Runtime secrets (HF token, W&B key) go into a Kubernetes Secret referenced
+from the job via `envFrom` — the `eidf-job` skill sets that up.
 
 ## Maintaining `Dockerfile.base` (CUDA, PyTorch_Docker)
 
@@ -281,45 +223,15 @@ uses them next:
 
 1. `Dockerfile.base` (if the setup is nontrivial/slow) + `Dockerfile` +
    `Dockerfile.template`, using the non-root user-creation block above.
-2. `job.template.yaml` (+ `job.interactive.yaml` if a keep-alive/debug mode
-   makes sense for this tool) with these placeholders (plus any extra your
-   job needs, e.g. `<COMMAND>`), `imagePullSecrets:
-   [eidf105-ecir-read-robot]`, and the NFS volume mount:
-
-   | Placeholder | Put it in | Why |
-   |---|---|---|
-   | `<USERNAME_SAFE>` | `generateName`, any resource `name` | Resource names are RFC 1123 subdomains; accounts like `ada_lovelace` are not, and the API server rejects them |
-   | `<USERNAME>` | the `owner` label, NFS paths under `/data/users/` | Must stay the real account — label values allow `_`, and attribution depends on it |
-   | `<RESEARCH_PROJECT>` | the `project` label | The research project, not the group code (kubmonitor `docs/LABELS.md`) |
-   | `<USER_ID>` / `<GROUP_ID>` | `runAsUser` / `runAsGroup` | Files on the NFS end up owned by you |
-
-   Getting `<USERNAME_SAFE>` and `<USERNAME>` the wrong way round is the easy
-   mistake: one yields a Job the server refuses to create, the other an
-   `owner` label that no longer matches the account. Copy an existing
-   template rather than writing the labels block from memory.
-   If the tool can use a secret (an API token, etc.), add a
-   `# <SECRET_ENV_HOOK>` marker line where the wizard should insert it — see
-   "Managing secrets" below, don't hand-write the secret block into the
-   template itself.
-3. `image.conf` — copy an existing one (e.g. `CUDA/image.conf`) and fill in:
-   - `TARGET`/`IMAGE_NAME`/`HAS_BASE`/`BASE_IMAGE_NAME`/`HAS_TEMPLATE`/`DESCRIPTION`
-   - one `JOB_MODE_<n>_NAME`/`_LABEL`/`_TEMPLATE` block per job mode the
-     wizard should offer (add `_EXTRA_VAR`/`_EXTRA_PROMPT`/`_EXTRA_DEFAULT` if
-     that mode needs one extra placeholder filled in, like CUDA's `COMMAND`
-     or vllm's `MODEL`)
-   - `HAS_SERVICE`/`SERVICE_TEMPLATE`/`SERVICE_JOB_MODE` if a Service should
-     also be generated for one of the job modes (see `vllm/image.conf`)
-   - `SUPPORTS_ENV_SECRETS`/`SECRET_DEFAULT_NAME` if you added a
-     `<SECRET_ENV_HOOK>` marker in step 2
-
+2. `image.conf` — copy an existing one (e.g. `CUDA/image.conf`) and fill in
+   `TARGET`/`IMAGE_NAME`/`HAS_BASE`/`BASE_IMAGE_NAME`/`HAS_TEMPLATE`/`DESCRIPTION`.
    This one file is what makes the new folder show up in `./build.sh --list`
-   and fully drives the interactive wizard — nothing to change in `build.sh`
+   and drives the interactive wizard — nothing to change in `build.sh`
    itself.
-4. `README.md` — Files table, registry setup, build & push, deploy, notes.
-5. Add the folder to the root `README.md`'s table.
-6. Update `.gitignore` if the new folder needs its own personal-file
-   exclusions beyond the generic `job.*.yaml`/`service.*.yaml` patterns
-   already there.
+3. `README.md` — Files table, build & push, notes.
+4. Add the folder to the root `README.md`'s table.
+5. If jobs for this image need their own template, add it to the `eidf-job`
+   skill in vios-s/Vios-Research-Skills.
 
 ## Testing before you rely on it
 
@@ -327,9 +239,9 @@ uses them next:
    "whoami; id; python -c 'import torch'"` (adjust for your stack) — catches
    most user-creation and package-install issues without touching the
    cluster.
-2. **Real deploy, once**: push to ECIR, deploy the Job for real, `kubectl exec
+2. **Real deploy, once**: push to ECIR, deploy a Job for real, `kubectl exec
    -it` in and check identity/GPU/NFS write access, then delete the Job. Some
-   things — like the NFS folder-naming inconsistency above — only show up
+   things — like the NFS folder-naming inconsistency (see README) — only show up
    against the real cluster, not in a local `docker run`.
 3. Give the pod a short `activeDeadlineSeconds` and `ttlSecondsAfterFinished`
    while testing, and `kubectl delete job` promptly once you're done — this

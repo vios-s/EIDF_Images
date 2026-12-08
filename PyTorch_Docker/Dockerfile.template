@@ -52,8 +52,9 @@ RUN conda init bash
 #       huggingface_hub[cli,torch] matplotlib
 # RUN mamba install -y -c pytorch -c nvidia faiss-gpu=1.9.0
 
-# HF / torch caches default to $HOME here; point them at your NFS path in the
-# Job (see job.template.yaml) so weights persist across runs.
+# HF / torch caches default to $HOME here; point HF_HOME/TORCH_HOME at a
+# CephFS PVC (/pvc) in the Job so they persist across runs — the eidf-job
+# skill's PVC guidance explains why not the NFS share.
 ENV TORCH_HOME=${HOME}/.cache/torch \
     HF_HOME=${HOME}/.cache/huggingface \
     HF_XET_HIGH_PERFORMANCE=1
