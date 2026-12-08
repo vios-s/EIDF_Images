@@ -126,6 +126,9 @@ fi
 INTERACTIVE=0
 if [ $# -eq 0 ]; then
   INTERACTIVE=1
+  # IMAGE is a non-interactive-only override: an exported one must not
+  # silently replace the target/registry/project the user picks below.
+  IMAGE=""
   # --- interactive wizard -----------------------------------------------------
   echo "== EIDF image build wizard =="
   echo

@@ -122,10 +122,23 @@ CASES = [
 
 NONINTERACTIVE_ENV = {"USERNAME": "rasin", "USER_ID": "5001", "GROUP_ID": "5001"}
 
+# Cases that run with extra environment variables set: (name, stdin, args, env, check)
+ENV_CASES = [
+    # IMAGE is documented as non-interactive only; an exported one must not
+    # override the answers the user gives the wizard.
+    ("exported IMAGE ignored by the wizard",
+     A(reg="docker.io", proj="someone"), (), {"IMAGE": "registry.eidf.ac.uk/eidf105/other:tag"},
+     expect_build("docker.io/someone/cuda-eidf:latest")),
+    ("IMAGE still overrides non-interactive builds",
+     None, ("cuda",), dict(NONINTERACTIVE_ENV, IMAGE="docker.io/me/custom:v1"),
+     expect_build("docker.io/me/custom:v1")),
+]
+
 if __name__ == "__main__":
     failures = 0
-    for name, stdin, args, check in CASES:
-        rc, out, argv = run(stdin, args, NONINTERACTIVE_ENV if args else None)
+    cases = [(n, i, a, NONINTERACTIVE_ENV if a else None, c) for n, i, a, c in CASES]
+    for name, stdin, args, env, check in cases + ENV_CASES:
+        rc, out, argv = run(stdin, args, env)
         problems = [out] if rc is None else check(rc, out, argv)
         if problems:
             failures += 1
@@ -134,5 +147,5 @@ if __name__ == "__main__":
                 print(f"       - {p}")
         else:
             print(f"[ok]   {name}")
-    print(f"\n{failures} of {len(CASES)} cases failed")
+    print(f"\n{failures} of {len(CASES) + len(ENV_CASES)} cases failed")
     sys.exit(1 if failures else 0)
