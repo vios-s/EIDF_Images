@@ -67,28 +67,26 @@ follow the same pattern:
 
 ## Using an AI assistant
 
-This repo ships a Claude Code skill (`.claude/skills/eidf-job/`) that
-teaches the AI our cluster's rules, so instead of inventing Kubernetes
-YAML from memory it fills the group templates with your real uid/gid and
-the ownership labels, right-sizes the resources, and checks its own
-output. You still review and `kubectl create` the file yourself.
+The `eidf-job` skill teaches the AI our cluster's rules, so instead of
+inventing Kubernetes YAML from memory it fills the group templates with
+your real uid/gid and the ownership labels, right-sizes the resources, and
+checks its own output. You still review and `kubectl create` the file
+yourself.
 
-### Install (pick one)
+### Install
 
-- **Zero setup**: clone this repo, `cd` in, run Claude Code — the skill
-  loads automatically. Best when starting a new job from scratch.
-- **One-time personal install** — works from *any* directory afterwards
-  (including your own projects and existing `job.<you>.<project>.yaml` files):
+The skill now lives in
+[vios-s/Vios-Research-Skills](https://github.com/vios-s/Vios-Research-Skills/tree/main/skills/eidf-job),
+bundled with a copy of these templates. In Claude Code:
 
-  ```bash
-  mkdir -p ~/.claude/skills/eidf-job
-  curl -fsSL https://raw.githubusercontent.com/vios-s/EIDF_Template/main/.claude/skills/eidf-job/SKILL.md \
-    -o ~/.claude/skills/eidf-job/SKILL.md
-  ```
+```
+/plugin marketplace add vios-s/Vios-Research-Skills
+/plugin install vios-research-skills@vios-research-skills
+```
 
-  Or simply tell Claude Code: *"install the eidf-job skill from the
-  vios-s/EIDF_Template repo"* — it does the copy for you. Re-run either
-  to update.
+Other clients (Codex, Gemini CLI, Cursor, …): see that repo's README.
+If you run the assistant inside a clone of this repo, the skill uses the
+templates here as the source of truth.
 
 ### What you can ask
 
