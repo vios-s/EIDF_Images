@@ -56,12 +56,14 @@ For scripting, `build.sh` also takes the target directly and skips all the
 prompts (still local-build-only, same as above):
 
 ```bash
-./build.sh pytorch                 # auto-detects USERNAME / USER_ID / GROUP_ID via `id`
+./build.sh pytorch --template      # group template with your uid/gid (auto-detected via `id`),
+                               # tagged registry.eidf.ac.uk/eidf105/pytorch-eidf:<you>
 # or explicitly:
-USERNAME=yyx USER_ID=47259 GROUP_ID=4542 ./build.sh pytorch
+USERNAME=yyx USER_ID=47259 GROUP_ID=4542 ./build.sh pytorch --template
 
-# group members without a personal Dockerfile:
-./build.sh pytorch --template      # tags it registry.eidf.ac.uk/eidf105/pytorch-eidf:<you>
+# your own image: write PyTorch_Docker/Dockerfile first (FROM the base — see below;
+# it's gitignored), then
+./build.sh pytorch
 ```
 
 ## 3. Push it

@@ -44,8 +44,8 @@ All three follow the same pattern:
   ```bash
   ./build.sh                   # interactive wizard: target, mode, uid/gid,
                                # registry — every answer has a default
-  ./build.sh cuda              # non-interactive: build your personal image
-  ./build.sh cuda --template   # group template, tagged :<you>
+  ./build.sh cuda --template   # group template with your uid/gid, tagged :<you>
+  ./build.sh cuda              # your own CUDA/Dockerfile (write it first — it's gitignored)
   ./build.sh cuda --base       # (CUDA/PyTorch_Docker only) rebuild the shared base
   ./build.sh --list            # list available targets
   ```

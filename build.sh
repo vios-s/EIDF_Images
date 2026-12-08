@@ -147,10 +147,17 @@ if [ $# -eq 0 ]; then
   fi
 
   echo
-  declare -a MODE_OPTIONS=("personal — your own image")
+  declare -a MODE_OPTIONS=()
+  # A personal Dockerfile is yours to write (CUDA/PyTorch_Docker gitignore it),
+  # so a fresh clone has none — offering it would end in a docker error.
+  [ -f "${TARGET_DIR[$TARGET]}/Dockerfile" ] && MODE_OPTIONS+=("personal — your own image (${TARGET_DIR[$TARGET]}/Dockerfile)")
   [ "${TARGET_HAS_TEMPLATE[$TARGET]}" = yes ] && MODE_OPTIONS+=("template — group template, tagged with your username")
   [ "${TARGET_HAS_BASE[$TARGET]}" = yes ] && MODE_OPTIONS+=("base — maintainer only: rebuild the shared base image")
-  MODE=personal
+  if [ "${#MODE_OPTIONS[@]}" -eq 0 ]; then
+    echo "error: '${TARGET}' has nothing to build (no Dockerfile in ${TARGET_DIR[$TARGET]}/)." >&2
+    exit 1
+  fi
+  MODE="${MODE_OPTIONS[0]%% *}"
   if [ "${#MODE_OPTIONS[@]}" -gt 1 ]; then
     echo "What do you want to build for '${TARGET}'?"
     select opt in "${MODE_OPTIONS[@]}"; do
@@ -200,6 +207,12 @@ else
   if [ "$MODE" = template ] && [ "${TARGET_HAS_TEMPLATE[$TARGET]}" != yes ]; then
     echo "Target '${TARGET}' has no separate Dockerfile.template — its Dockerfile" >&2
     echo "already is the shared/group image. Just run: ./build.sh ${TARGET}" >&2
+    exit 1
+  fi
+  if [ "$MODE" = personal ] && [ ! -f "${TARGET_DIR[$TARGET]}/Dockerfile" ]; then
+    echo "No personal ${TARGET_DIR[$TARGET]}/Dockerfile (it is yours to write and is gitignored)." >&2
+    [ "${TARGET_HAS_TEMPLATE[$TARGET]}" = yes ] && \
+      echo "Build the group template instead: ./build.sh ${TARGET} --template" >&2
     exit 1
   fi
   REGISTRY="${REGISTRY:-registry.eidf.ac.uk}"
