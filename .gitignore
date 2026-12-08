@@ -1,12 +1,7 @@
-# Personal instance configs — everyone (via the root build.sh wizard)
-# generates their own job.<you>.yaml / service.<you>.yaml from the
-# *.template.yaml files, so none of those generated, per-user files belong
-# in git.
+# Personal job/service yaml (written by the eidf-job skill or the old wizard)
+# never belongs in git.
 **/job.*.yaml
-!**/job.template.yaml
-!**/job.interactive.yaml
 **/service.*.yaml
-!**/service.template.yaml
 CUDA/Dockerfile
 PyTorch_Docker/Dockerfile
 
@@ -16,12 +11,9 @@ CUDA/my_first_cuda/
 # Local tool config, not meant to be shared.
 **/.claude/settings.local.json
 
-# Never commit local secrets files. Keep these outside the repo if you can —
-# this is just a safety net, not the recommended place for them. See each
-# folder's README "Managing secrets" section.
+# Never commit local secrets files — a safety net, keep them outside the repo.
 **/.env
 **/.env.*
-!**/.env.example
 
 # Common build junk, in case it reappears.
 build/
