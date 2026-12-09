@@ -55,12 +55,14 @@ For scripting, `build.sh` also takes the target directly and skips all the
 prompts (still local-build-only, same as above):
 
 ```bash
-./build.sh cuda                 # auto-detects USERNAME / USER_ID / GROUP_ID via `id`
+./build.sh cuda --template      # group template with your uid/gid (auto-detected via `id`),
+                               # tagged registry.eidf.ac.uk/eidf105/cuda-eidf:<you>
 # or explicitly:
-USERNAME=yyx USER_ID=47259 GROUP_ID=4542 ./build.sh cuda
+USERNAME=yyx USER_ID=47259 GROUP_ID=4542 ./build.sh cuda --template
 
-# group members without a personal Dockerfile:
-./build.sh cuda --template      # tags it registry.eidf.ac.uk/eidf105/cuda-eidf:<you>
+# your own image: write CUDA/Dockerfile first (FROM the base — see below;
+# it's gitignored), then
+./build.sh cuda
 ```
 
 ## 3. Push it

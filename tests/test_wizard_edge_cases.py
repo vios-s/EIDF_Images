@@ -19,12 +19,21 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def run(stdin=None, args=(), env_extra=None):
-    """Run build.sh in a throwaway copy; return (rc, output, docker argv or None)."""
+def run(stdin=None, args=(), env_extra=None, personal=True):
+    """Run build.sh in a throwaway copy; return (rc, output, docker argv or None).
+
+    personal: give CUDA/ a personal Dockerfile (gitignored, so a fresh clone
+    has none) — the wizard only offers personal mode when it exists.
+    """
     workdir = tempfile.mkdtemp(prefix="wiz_")
     shutil.rmtree(workdir)
     shutil.copytree(REPO, workdir, ignore=shutil.ignore_patterns(".git"))
     os.makedirs(f"{workdir}/fakebin")
+    dockerfile = f"{workdir}/CUDA/Dockerfile"
+    if personal and not os.path.exists(dockerfile):
+        open(dockerfile, "w").write("FROM scratch\n")
+    elif not personal and os.path.exists(dockerfile):
+        os.remove(dockerfile)
     log = f"{workdir}/docker.args"
     with open(f"{workdir}/fakebin/docker", "w") as f:
         f.write(f'#!/bin/bash\nprintf "%s\\n" "$@" > {log}\n')
@@ -122,8 +131,17 @@ CASES = [
 
 NONINTERACTIVE_ENV = {"USERNAME": "rasin", "USER_ID": "5001", "GROUP_ID": "5001"}
 
-# Cases that run with extra environment variables set: (name, stdin, args, env, check)
+# Cases with extra environment or no personal Dockerfile:
+# (name, stdin, args, env, check[, personal])
 ENV_CASES = [
+    # Fresh clone: CUDA/Dockerfile is gitignored, so the wizard's first (and
+    # default) option must be the template, not a personal build that fails.
+    ("fresh clone: wizard starts at template",
+     answers("1", "1", "rasin", "5001", "5001", "registry.eidf.ac.uk", "eidf105", "y"),
+     (), None,
+     expect_build(f"{ECIR}/cuda-eidf:rasin", ["USER_ID=5001"], "Dockerfile.template"), False),
+    ("fresh clone: ./build.sh cuda refused with a hint",
+     None, ("cuda",), NONINTERACTIVE_ENV, expect_refused, False),
     # IMAGE is documented as non-interactive only; an exported one must not
     # override the answers the user gives the wizard.
     ("exported IMAGE ignored by the wizard",
@@ -137,8 +155,8 @@ ENV_CASES = [
 if __name__ == "__main__":
     failures = 0
     cases = [(n, i, a, NONINTERACTIVE_ENV if a else None, c) for n, i, a, c in CASES]
-    for name, stdin, args, env, check in cases + ENV_CASES:
-        rc, out, argv = run(stdin, args, env)
+    for name, stdin, args, env, check, *personal in cases + ENV_CASES:
+        rc, out, argv = run(stdin, args, env, *personal)
         problems = [out] if rc is None else check(rc, out, argv)
         if problems:
             failures += 1
